@@ -1,7 +1,7 @@
 /* picoruby-foundation-model: mruby C glue for Apple Intelligence (Foundation Models).
  *
  * Thin marshalling only. The session lifecycle and the framework call live in
- * Swift (ext/Sources/FoundationModelMac/FoundationModelMac.swift), exposed as a
+ * Swift (ext/FoundationModelMac/Sources/FoundationModelMac/FoundationModelMac.swift), exposed as a
  * plain C ABI; each method here is a 1:1 marshal of one @c Swift function.
  *
  * picoruby's gem build compiles only top-level src/*.c, so the binding lives
