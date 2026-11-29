@@ -1,6 +1,6 @@
 # picoruby-foundation-model
 
-A PicoRuby mrbgem that exposes Apple Intelligence (the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) framework) to Ruby on macOS.
+A PicoRuby mrbgem that exposes Apple Intelligence (the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) framework) to Ruby on macOS and iOS.
 
 ```ruby
 puts FoundationModel.generate("Write a haiku about Ruby.")
@@ -8,7 +8,7 @@ puts FoundationModel.generate("Write a haiku about Ruby.")
 
 ## Requirements
 
-- macOS 26 or later with Apple Intelligence enabled
+- macOS 26 or later, or iOS 26 or later, with Apple Intelligence enabled
 - Swift 6.3 toolchain (`swift build`)
 - A PicoRuby build targeting the full mruby VM (MicroRuby). mruby/c (femtoruby) is not supported.
 
@@ -73,8 +73,25 @@ conf.gem github: 'bash0C7/picoruby-foundation-model', branch: 'main'
 ```
 
 That single line is all that is needed. The gem's `mrbgem.rake` builds the Swift
-package and registers the dynamic library with the build linker itself, so no
+package and registers the static library with the build linker itself, so no
 manual `conf.linker` setup is required.
+
+### iOS
+
+In an iOS cross build (`MRuby::CrossBuild`) the gem compiles only
+`src/foundation_model.c` into `libmruby.a`; `mrbgem.rake` runs no `swift build`.
+The app links the Swift glue by adding `ext/` as a local Swift package, for
+example with XcodeGen:
+
+```yaml
+packages:
+  FoundationModelMac:
+    path: <gem checkout>/ext
+targets:
+  App:
+    dependencies:
+      - package: FoundationModelMac
+```
 
 ## License
 
