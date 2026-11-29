@@ -26,5 +26,18 @@ module FoundationModel
     def respond(prompt, timeout_ms: nil)
       _respond(prompt, timeout_ms || 0)
     end
+
+    def choose(prompt, fields, timeout_ms: nil)
+      spec = []
+      fields.each do |name, kind|
+        spec << (kind.is_a?(Array) ? "#{name}\tenum\t#{kind.join("\t")}" : "#{name}\ttext\t#{kind}")
+      end
+      result = {}
+      _choose(prompt, spec.join("\n"), timeout_ms || 0).split("\n").each do |line|
+        name, value = line.split("\t", 2)
+        result[name] = value || ""
+      end
+      result
+    end
   end
 end

@@ -15,4 +15,7 @@ else
     puts "Timeout:  #{e.message}"
   end
   puts "Turn 3:   #{session.respond("What is my favorite color?", timeout_ms: 30000)}"
+  choice = session.choose("Someone just waved at you.",
+                          { "say" => "a short reply", "mood" => ["happy", "sad", "surprised"] }, timeout_ms: 30000)
+  puts "Choose:   #{choice}"
 end

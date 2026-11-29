@@ -16,7 +16,7 @@ puts FoundationModel.generate("Write a haiku about Ruby.")
 
 The gem is a thin three-layer bridge:
 
-- `ext/FoundationModelMac/Sources/FoundationModelMac/FoundationModelMac.swift` — talks to the `FoundationModels` framework and exposes a plain C ABI (`fmm_availability_check`, `fmm_generate`, `fmm_session_new`, `fmm_session_respond`, `fmm_session_free`) via Swift's `@c` attribute. The async model call is bridged to a synchronous C call here.
+- `ext/FoundationModelMac/Sources/FoundationModelMac/FoundationModelMac.swift` — talks to the `FoundationModels` framework and exposes a plain C ABI (`fmm_availability_check`, `fmm_generate`, `fmm_session_new`, `fmm_session_respond`, `fmm_session_choose`, `fmm_session_free`) via Swift's `@c` attribute. The async model call is bridged to a synchronous C call here.
 - `src/foundation_model.c` — mruby C glue. It declares the C ABI above and marshals values between it and Ruby.
 - `mrblib/foundation_model.rb` — the public `FoundationModel` module.
 
@@ -35,6 +35,12 @@ session.respond("What is my favorite color?")
 
 # Give up after timeout_ms; the generation is cancelled and the session stays usable.
 session.respond(prompt, timeout_ms: 5000)
+
+# Guided generation: a String value is a free-text field and its description,
+# an Array value is the list of choices the field must take.
+session.choose("Someone just waved at you.",
+               { "say" => "a short reply", "mood" => ["happy", "sad", "surprised"] })
+# => {"say" => "こんにちは。", "mood" => "happy"}
 ```
 
 Errors:
