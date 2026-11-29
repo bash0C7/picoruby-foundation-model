@@ -1,6 +1,6 @@
 # picoruby-foundation-model
 
-A PicoRuby mrbgem that exposes Apple Intelligence (the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) framework) to Ruby on macOS.
+A PicoRuby mrbgem that exposes Apple Intelligence (the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) framework) to Ruby on macOS and iOS.
 
 ```ruby
 puts FoundationModel.generate("Write a haiku about Ruby.")
@@ -8,7 +8,7 @@ puts FoundationModel.generate("Write a haiku about Ruby.")
 
 ## Requirements
 
-- macOS 26 or later with Apple Intelligence enabled
+- macOS 26 or later, or iOS 26 or later, with Apple Intelligence enabled
 - Swift 6.3 toolchain (`swift build`)
 - A PicoRuby build targeting the full mruby VM (MicroRuby). mruby/c (femtoruby) is not supported.
 
@@ -16,7 +16,7 @@ puts FoundationModel.generate("Write a haiku about Ruby.")
 
 The gem is a thin three-layer bridge:
 
-- `ext/Sources/FoundationModelMac/FoundationModelMac.swift` — talks to the `FoundationModels` framework and exposes a plain C ABI (`fmm_availability_check`, `fmm_generate`, `fmm_session_new`, `fmm_session_respond`, `fmm_session_free`) via Swift's `@c` attribute. The async model call is bridged to a synchronous C call here.
+- `ext/FoundationModelMac/Sources/FoundationModelMac/FoundationModelMac.swift` — talks to the `FoundationModels` framework and exposes a plain C ABI (`fmm_availability_check`, `fmm_generate`, `fmm_session_new`, `fmm_session_respond`, `fmm_session_free`) via Swift's `@c` attribute. The async model call is bridged to a synchronous C call here.
 - `src/foundation_model.c` — mruby C glue. It declares the C ABI above and marshals values between it and Ruby.
 - `mrblib/foundation_model.rb` — the public `FoundationModel` module.
 
@@ -73,8 +73,25 @@ conf.gem github: 'bash0C7/picoruby-foundation-model', branch: 'main'
 ```
 
 That single line is all that is needed. The gem's `mrbgem.rake` builds the Swift
-package and registers the dynamic library with the build linker itself, so no
+package and registers the static library with the build linker itself, so no
 manual `conf.linker` setup is required.
+
+### iOS
+
+In an iOS cross build (`MRuby::CrossBuild`) the gem compiles only
+`src/foundation_model.c` into `libmruby.a`; `mrbgem.rake` runs no `swift build`.
+The app links the Swift glue by adding `ext/FoundationModelMac` as a local Swift
+package, for example with XcodeGen:
+
+```yaml
+packages:
+  FoundationModelMac:
+    path: <gem checkout>/ext/FoundationModelMac
+targets:
+  App:
+    dependencies:
+      - package: FoundationModelMac
+```
 
 ## License
 

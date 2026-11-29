@@ -1,11 +1,13 @@
 MRuby::Gem::Specification.new('picoruby-foundation-model') do |spec|
   spec.license = 'MIT'
   spec.author  = 'bash0C7'
-  spec.summary = 'Apple Intelligence (Foundation Models) for PicoRuby on macOS'
+  spec.summary = 'Apple Intelligence (Foundation Models) for PicoRuby on macOS and iOS'
 
-  # macOS host only. Build the Swift package to a static library;
-  # src/foundation_model.c declares its C ABI itself.
-  ext_dir = "#{dir}/ext"
+  # A cross build (iOS) compiles only src/foundation_model.c, and the app links
+  # ext/FoundationModelMac as a Swift package. The macOS host build links it here.
+  next if build.is_a?(MRuby::CrossBuild)
+
+  ext_dir = "#{dir}/ext/FoundationModelMac"
   package = "FoundationModelMac"
   swift_build = ["swift", "build", "-c", "release", "--package-path", ext_dir]
 
