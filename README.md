@@ -46,6 +46,9 @@ session.choose("Someone just waved at you.",
 talk = Task.new { session.respond("Hello!") }
 talk.status   # => :DORMANT once the reply is in
 talk.value    # => the reply
+
+# A session answers one call at a time. A call from another task waits until
+# the current one is answered, then sends its prompt; timeout_ms counts from then.
 ```
 
 Errors:

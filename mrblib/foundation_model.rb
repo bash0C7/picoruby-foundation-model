@@ -22,11 +22,11 @@ module FoundationModel
     def initialize(instructions: nil)
       FoundationModel.ensure_available
       _open(instructions)
+      @asking = false
     end
 
     def respond(prompt, timeout_ms: nil)
-      _start(prompt, nil, timeout_ms || 0)
-      reply
+      ask(prompt, nil, timeout_ms)
     end
 
     def choose(prompt, fields, timeout_ms: nil)
@@ -34,9 +34,8 @@ module FoundationModel
       fields.each do |name, kind|
         spec << (kind.is_a?(Array) ? "#{name}\tenum\t#{kind.join("\t")}" : "#{name}\ttext\t#{kind}")
       end
-      _start(prompt, spec.join("\n"), timeout_ms || 0)
       result = {}
-      reply.split("\n").each do |line|
+      ask(prompt, spec.join("\n"), timeout_ms).split("\n").each do |line|
         name, value = line.split("\t", 2)
         result[name] = value || ""
       end
@@ -44,6 +43,17 @@ module FoundationModel
     end
 
     private
+
+    def ask(prompt, spec, timeout_ms)
+      sleep_ms POLL_MS while @asking
+      @asking = true
+      begin
+        _start(prompt, spec, timeout_ms || 0)
+        reply
+      ensure
+        @asking = false
+      end
+    end
 
     def reply
       while (text = _poll).nil?
