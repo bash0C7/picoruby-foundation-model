@@ -16,9 +16,9 @@ puts FoundationModel.generate("Write a haiku about Ruby.")
 
 The gem is a thin three-layer bridge:
 
-- `ext/FoundationModelMac/Sources/FoundationModelMac/FoundationModelMac.swift` — talks to the `FoundationModels` framework and exposes a plain C ABI (`fmm_availability_check`, `fmm_generate`, `fmm_session_new`, `fmm_session_respond`, `fmm_session_choose`, `fmm_session_free`) via Swift's `@c` attribute. The async model call is bridged to a synchronous C call here.
+- `ext/FoundationModelMac/Sources/FoundationModelMac/FoundationModelMac.swift` — talks to the `FoundationModels` framework and exposes a plain C ABI (`fmm_availability_check`, `fmm_session_new`, `fmm_session_start`, `fmm_session_poll`, `fmm_session_free`) via Swift's `@c` attribute. `fmm_session_start` starts the model call as a Swift task and returns at once; `fmm_session_poll` returns the reply once it is ready.
 - `src/foundation_model.c` — mruby C glue. It declares the C ABI above and marshals values between it and Ruby.
-- `mrblib/foundation_model.rb` — the public `FoundationModel` module.
+- `mrblib/foundation_model.rb` — the public `FoundationModel` module. `respond` and `choose` poll with `sleep_ms` until the reply arrives, so other mruby tasks keep running while the model answers.
 
 At gem build time, `mrbgem.rake` runs `swift build -c release` to produce a static library and links it from the path `swift build --show-bin-path` reports.
 
@@ -41,6 +41,11 @@ session.respond(prompt, timeout_ms: 5000)
 session.choose("Someone just waved at you.",
                { "say" => "a short reply", "mood" => ["happy", "sad", "surprised"] })
 # => {"say" => "こんにちは。", "mood" => "happy"}
+
+# Run it in a task to keep other work going while the model answers.
+talk = Task.new { session.respond("Hello!") }
+talk.status   # => :DORMANT once the reply is in
+talk.value    # => the reply
 ```
 
 Errors:

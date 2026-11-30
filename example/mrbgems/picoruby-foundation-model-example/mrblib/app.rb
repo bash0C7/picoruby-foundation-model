@@ -18,4 +18,19 @@ else
   choice = session.choose("Someone just waved at you.",
                           { "say" => "a short reply", "mood" => ["happy", "sad", "surprised"] }, timeout_ms: 30000)
   puts "Choose:   #{choice}"
+
+  ticks = 0
+  done = false
+  Task.new do
+    until done
+      sleep_ms 10
+      ticks += 1
+    end
+  end
+  Task.new do
+    session.respond("Write two sentences about the sea.", timeout_ms: 30000)
+    done = true
+  end
+  Task.run
+  puts "Tasks:    #{ticks > 10 ? 'ran' : 'blocked'} while the model answered (ticks=#{ticks})"
 end

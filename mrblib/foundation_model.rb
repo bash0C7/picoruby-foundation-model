@@ -13,18 +13,20 @@ module FoundationModel
   # Fail fast if Apple Intelligence is not available, then send the prompt to
   # the on-device model and return its reply as a String.
   def self.generate(prompt)
-    ensure_available
-    _generate(prompt)
+    Session.new.respond(prompt)
   end
 
   class Session
+    POLL_MS = 20
+
     def initialize(instructions: nil)
       FoundationModel.ensure_available
       _open(instructions)
     end
 
     def respond(prompt, timeout_ms: nil)
-      _respond(prompt, timeout_ms || 0)
+      _start(prompt, nil, timeout_ms || 0)
+      reply
     end
 
     def choose(prompt, fields, timeout_ms: nil)
@@ -32,12 +34,22 @@ module FoundationModel
       fields.each do |name, kind|
         spec << (kind.is_a?(Array) ? "#{name}\tenum\t#{kind.join("\t")}" : "#{name}\ttext\t#{kind}")
       end
+      _start(prompt, spec.join("\n"), timeout_ms || 0)
       result = {}
-      _choose(prompt, spec.join("\n"), timeout_ms || 0).split("\n").each do |line|
+      reply.split("\n").each do |line|
         name, value = line.split("\t", 2)
         result[name] = value || ""
       end
       result
+    end
+
+    private
+
+    def reply
+      while (text = _poll).nil?
+        sleep_ms POLL_MS
+      end
+      text
     end
   end
 end
