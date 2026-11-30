@@ -19,11 +19,10 @@
 #include <stdlib.h>
 
 char *fmm_availability_check(void);
-char *fmm_generate(const char *prompt, char **error_out);
 void *fmm_session_new(const char *instructions);
 void fmm_session_free(void *handle);
-int32_t fmm_session_respond(void *handle, const char *prompt, int64_t timeout_ms, char **text_out);
-int32_t fmm_session_choose(void *handle, const char *prompt, const char *spec, int64_t timeout_ms, char **text_out);
+int32_t fmm_session_start(void *handle, const char *prompt, const char *spec, int64_t timeout_ms, char **error_out);
+int32_t fmm_session_poll(void *handle, char **text_out);
 
 /* Unavailability reason as a String, or nil when Apple Intelligence is ready. */
 static mrb_value
@@ -50,21 +49,6 @@ fm_raise_with(mrb_state *mrb, struct RClass *klass, char *msg)
   mrb_exc_raise(mrb, mrb_exc_new_str(mrb, klass, m));
 }
 
-/* Send the prompt to the on-device model and return its reply as a String. */
-static mrb_value
-mrb_fm_s_generate(mrb_state *mrb, mrb_value klass)
-{
-  const char *prompt;
-  mrb_get_args(mrb, "z", &prompt);
-
-  char *err = NULL;
-  char *reply = fmm_generate(prompt, &err);
-  if (err) fm_raise_with(mrb, fm_error_class(mrb, MRB_SYM(GenerationError)), err);
-  mrb_value result = mrb_str_new_cstr(mrb, reply);
-  free(reply);
-  return result;
-}
-
 static void
 fm_session_free(mrb_state *mrb, void *handle)
 {
@@ -84,45 +68,43 @@ mrb_fm_session_open(mrb_state *mrb, mrb_value self)
   return self;
 }
 
-static mrb_value
-fm_session_result(mrb_state *mrb, int32_t status, char *text, mrb_int timeout_ms)
+static void *
+fm_session_handle(mrb_state *mrb, mrb_value self)
 {
-  if (status == 2) {
-    mrb_raisef(mrb, fm_error_class(mrb, MRB_SYM(TimeoutError)), "no reply within %i ms", timeout_ms);
-  }
-  if (status != 0) fm_raise_with(mrb, fm_error_class(mrb, MRB_SYM(GenerationError)), text);
-  mrb_value result = mrb_str_new_cstr(mrb, text);
-  free(text);
-  return result;
-}
-
-static mrb_value
-mrb_fm_session_respond(mrb_state *mrb, mrb_value self)
-{
-  const char *prompt;
-  mrb_int timeout_ms;
-  mrb_get_args(mrb, "zi", &prompt, &timeout_ms);
   void *handle = mrb_data_get_ptr(mrb, self, &fm_session_type);
   if (!handle) mrb_raise(mrb, E_RUNTIME_ERROR, "session is not open");
-
-  char *text = NULL;
-  int32_t status = fmm_session_respond(handle, prompt, (int64_t)timeout_ms, &text);
-  return fm_session_result(mrb, status, text, timeout_ms);
+  return handle;
 }
 
 static mrb_value
-mrb_fm_session_choose(mrb_state *mrb, mrb_value self)
+mrb_fm_session_start(mrb_state *mrb, mrb_value self)
 {
   const char *prompt;
   const char *spec;
   mrb_int timeout_ms;
-  mrb_get_args(mrb, "zzi", &prompt, &spec, &timeout_ms);
-  void *handle = mrb_data_get_ptr(mrb, self, &fm_session_type);
-  if (!handle) mrb_raise(mrb, E_RUNTIME_ERROR, "session is not open");
+  mrb_get_args(mrb, "zz!i", &prompt, &spec, &timeout_ms);
+  void *handle = fm_session_handle(mrb, self);
+
+  char *err = NULL;
+  if (fmm_session_start(handle, prompt, spec, (int64_t)timeout_ms, &err) != 0) {
+    fm_raise_with(mrb, fm_error_class(mrb, MRB_SYM(GenerationError)), err);
+  }
+  return mrb_nil_value();
+}
+
+static mrb_value
+mrb_fm_session_poll(mrb_state *mrb, mrb_value self)
+{
+  void *handle = fm_session_handle(mrb, self);
 
   char *text = NULL;
-  int32_t status = fmm_session_choose(handle, prompt, spec, (int64_t)timeout_ms, &text);
-  return fm_session_result(mrb, status, text, timeout_ms);
+  int32_t status = fmm_session_poll(handle, &text);
+  if (status == 3) return mrb_nil_value();
+  if (status == 2) fm_raise_with(mrb, fm_error_class(mrb, MRB_SYM(TimeoutError)), text);
+  if (status != 0) fm_raise_with(mrb, fm_error_class(mrb, MRB_SYM(GenerationError)), text);
+  mrb_value result = mrb_str_new_cstr(mrb, text);
+  free(text);
+  return result;
 }
 
 void
@@ -131,14 +113,12 @@ mrb_picoruby_foundation_model_gem_init(mrb_state *mrb)
   struct RClass *module_FM = mrb_define_module_id(mrb, MRB_SYM(FoundationModel));
   mrb_define_class_method_id(mrb, module_FM, MRB_SYM(_availability_reason),
                              mrb_fm_s_availability_reason, MRB_ARGS_NONE());
-  mrb_define_class_method_id(mrb, module_FM, MRB_SYM(_generate),
-                             mrb_fm_s_generate, MRB_ARGS_REQ(1));
 
   struct RClass *class_Session = mrb_define_class_under_id(mrb, module_FM, MRB_SYM(Session), mrb->object_class);
   MRB_SET_INSTANCE_TT(class_Session, MRB_TT_CDATA);
   mrb_define_method_id(mrb, class_Session, MRB_SYM(_open), mrb_fm_session_open, MRB_ARGS_REQ(1));
-  mrb_define_method_id(mrb, class_Session, MRB_SYM(_respond), mrb_fm_session_respond, MRB_ARGS_REQ(2));
-  mrb_define_method_id(mrb, class_Session, MRB_SYM(_choose), mrb_fm_session_choose, MRB_ARGS_REQ(3));
+  mrb_define_method_id(mrb, class_Session, MRB_SYM(_start), mrb_fm_session_start, MRB_ARGS_REQ(3));
+  mrb_define_method_id(mrb, class_Session, MRB_SYM(_poll), mrb_fm_session_poll, MRB_ARGS_NONE());
 }
 
 void
